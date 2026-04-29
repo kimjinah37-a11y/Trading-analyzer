@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>스윙 트레이딩 분석기</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0e1a;
+  --bg2: #111827;
+  --bg3: #1a2235;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.13);
+  --text: #e8edf5;
+  --text2: #8b9ab5;
+  --text3: #4a5568;
+  --accent: #4f8ef7;
+  --accent2: #7c5cbf;
+  --buy: #22c55e;
+  --buy-bg: rgba(34,197,94,0.1);
+  --sell: #ef4444;
+  --sell-bg: rgba(239,68,68,0.1);
+  --hold: #f59e0b;
+  --hold-bg: rgba(245,158,11,0.1);
+  --purple: #8b5cf6;
+  --cyan: #06b6d4;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Noto Sans KR', sans-serif;
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+/* 배경 그리드 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(79,142,247,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79,142,247,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.container { max-width: 720px; margin: 0 auto; padding: 2rem 1.25rem 4rem; position: relative; z-index: 1; }
+
+/* 헤더 */
+.header { text-align: center; margin-bottom: 2.5rem; padding-top: 1rem; }
+.header-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(79,142,247,0.1); border: 1px solid rgba(79,142,247,0.25);
+  color: var(--accent); font-size: 11px; padding: 4px 12px;
+  border-radius: 100px; margin-bottom: 1rem; letter-spacing: .08em;
+}
+.header-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+.header h1 { font-size: 28px; font-weight: 700; letter-spacing: -.5px; margin-bottom: .5rem; }
+.header h1 span { color: var(--accent); }
+.header p { font-size: 13px; color: var(--text2); }
+
+/* 카드 */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1.5rem;
+  margin-bottom: 1rem;
+  transition: border-color .2s;
+}
+.card:hover { border-color: var(--border2); }
+.card-label {
+  font-size: 11px; color: var(--text2); letter-spacing: .06em;
+  text-transform: uppercase; margin-bottom: 10px; font-weight: 500;
+}
+
+/* 입력 */
+input[type=text], textarea {
+  width: 100%; background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 10px; color: var(--text); font-family: inherit; font-size: 14px;
+  padding: 10px 14px; transition: border-color .2s, box-shadow .2s; outline: none;
+}
+input[type=text]:focus, textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(79,142,247,0.12);
+}
+textarea {
+  height: 190px; resize: vertical;
+  font-family: 'IBM Plex Mono', monospace; font-size: 12px; line-height: 1.7;
+}
+.hint { font-size: 11px; color: var(--text3); margin-top: 7px; }
+
+/* 가이드 */
+.guide {
+  background: rgba(79,142,247,0.05); border: 1px solid rgba(79,142,247,0.12);
+  border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem;
+}
+.guide ol { padding-left: 18px; }
+.guide li { font-size: 12px; color: var(--text2); line-height: 2.1; }
+.guide li strong { color: var(--text); }
+
+/* 버튼 */
+.btn {
+  width: 100%; padding: 14px; border: none; border-radius: 12px;
+  font-size: 15px; font-weight: 700; cursor: pointer; transition: all .2s;
+  letter-spacing: .02em; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, var(--accent), var(--purple));
+  color: #fff;
+}
+.btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(79,142,247,0.3); }
+.btn:active { transform: translateY(0); }
+.btn:disabled { background: var(--bg3); color: var(--text3); cursor: not-allowed; transform: none; box-shadow: none; }
+
+/* 로딩 */
+.loading { display: none; flex-direction: column; gap: 10px; padding: 1.5rem 0; }
+.progress-bg { height: 3px; background: var(--bg3); border-radius: 2px; overflow: hidden; }
+.progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--purple)); border-radius: 2px; width: 0%; transition: width .5s ease; }
+.loading-msg { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 8px; }
+.dots span { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); margin: 0 2px; animation: dot 1s infinite; }
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,80%,100%{transform:scale(.6);opacity:.4}40%{transform:scale(1);opacity:1}}
+
+/* 결과 */
+.result { display: none; margin-top: 1rem; }
+
+/* 판정 배너 */
+.verdict-banner {
+  border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+}
+.verdict-banner.buy { background: var(--buy-bg); border: 1px solid rgba(34,197,94,0.25); }
+.verdict-banner.sell { background: var(--sell-bg); border: 1px solid rgba(239,68,68,0.25); }
+.verdict-banner.hold { background: var(--hold-bg); border: 1px solid rgba(245,158,11,0.25); }
+.verdict-main { display: flex; align-items: center; gap: 12px; }
+.verdict-icon { font-size: 32px; }
+.verdict-name { font-size: 26px; font-weight: 700; }
+.verdict-banner.buy .verdict-name { color: var(--buy); }
+.verdict-banner.sell .verdict-name { color: var(--sell); }
+.verdict-banner.hold .verdict-name { color: var(--hold); }
+.verdict-stock { font-size: 13px; color: var(--text2); margin-top: 2px; }
+.verdict-confidence { text-align: right; }
+.conf-num { font-size: 28px; font-weight: 700; color: var(--text); }
+.conf-label { font-size: 11px; color: var(--text2); }
+
+/* 3칸 메트릭 */
+.metrics { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 1rem; }
+.metric { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+.metric-label { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+.metric-value { font-size: 17px; font-weight: 700; }
+.metric-value.buy { color: var(--buy); }
+.metric-value.sell { color: var(--sell); }
+.metric-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+/* 탭 */
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1.25rem; }
+.tab {
+  padding: 9px 16px; font-size: 13px; cursor: pointer; color: var(--text2);
+  border-bottom: 2px solid transparent; background: none; border-top: none; border-left: none; border-right: none;
+  font-family: inherit; transition: color .15s;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* 섹션 타이틀 */
+.sec { font-size: 11px; font-weight: 500; color: var(--text2); letter-spacing: .06em;
+  text-transform: uppercase; margin-bottom: 10px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--border); }
+
+/* 스코어 */
+.score-big {
+  background: var(--bg3); border-radius: 12px; padding: 1rem 1.25rem;
+  display: flex; align-items: center; gap: 16px; margin-bottom: 1rem;
+}
+.score-num { font-size: 36px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; min-width: 70px; }
+.score-num.pos { color: var(--buy); }
+.score-num.neg { color: var(--sell); }
+.score-num.neu { color: var(--hold); }
+.score-desc { font-size: 12px; color: var(--text2); line-height: 1.6; }
+.score-desc strong { color: var(--text); }
+.score-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.score-lbl { font-size: 12px; color: var(--text2); width: 80px; flex-shrink: 0; }
+.score-bg-bar { flex: 1; height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
+.score-fill-bar { height: 100%; border-radius: 3px; transition: width .7s ease; }
+.score-val { font-size: 12px; color: var(--text2); width: 36px; text-align: right; font-family: 'IBM Plex Mono', monospace; }
+
+/* 시그널 태그 */
+.tag {
+  display: inline-block; font-size: 11px; padding: 3px 10px;
+  border-radius: 100px; margin: 3px 3px 3px 0;
+}
+.tag-buy { background: var(--buy-bg); color: var(--buy); border: 1px solid rgba(34,197,94,0.2); }
+.tag-sell { background: var(--sell-bg); color: var(--sell); border: 1px solid rgba(239,68,68,0.2); }
+.tag-neu { background: rgba(245,158,11,0.08); color: var(--hold); border: 1px solid rgba(245,158,11,0.2); }
+
+/* 지표 그리드 */
+.ind-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1rem; }
+.ind-card { background: var(--bg3); border-radius: 10px; padding: 12px 14px; }
+.ind-name { font-size: 11px; color: var(--text2); margin-bottom: 3px; }
+.ind-val { font-size: 15px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--text); }
+.ind-sig { font-size: 11px; margin-top: 3px; }
+.sig-buy { color: var(--buy); }
+.sig-sell { color: var(--sell); }
+.sig-neu { color: var(--hold); }
+
+/* 텍스트 분석 */
+.analysis { font-size: 13px; color: var(--text2); line-height: 1.85; white-space: pre-wrap; margin-bottom: 1rem; }
+
+/* 주의 */
+.disclaimer {
+  font-size: 11px; color: var(--text3); line-height: 1.7;
+  padding: 1rem; background: var(--bg3); border-radius: 10px;
+  border-left: 3px solid var(--border2); margin-top: 1rem;
+}
+
+/* 푸터 */
+.footer { text-align: center; font-size: 11px; color: var(--text3); margin-top: 2rem; }
+
+/* 반응형 */
+@media(max-width:480px){
+  .metrics { grid-template-columns: 1fr 1fr; }
+  .metrics .metric:last-child { grid-column: span 2; }
+  .ind-grid { grid-template-columns: 1fr; }
+  .header h1 { font-size: 22px; }
+  .score-big { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="header-badge">SWING TRADING ANALYZER</div>
+    <h1>스윙 트레이딩 <span>분석기</span></h1>
+    <p>10일치 시세 붙여넣기 → MA·볼린저밴드·RSI 자동계산 → 매수/매도 타이밍 제시</p>
+  </div>
+
+  <div class="guide">
+    <ol>
+      <li><strong>네이버 증권</strong>에서 종목 검색 → <strong>일별시세</strong> 탭 클릭</li>
+      <li>10일치 데이터 드래그 선택 후 <strong>Ctrl+C</strong> 복사</li>
+      <li>아래 입력창에 <strong>Ctrl+V</strong> 붙여넣기 → 분석 시작!</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <div class="card-label">종목명</div>
+    <input type="text" id="stockName" placeholder="예: 삼성전자, SK하이닉스, 카카오..." />
+  </div>
+
+  <div class="card">
+    <div class="card-label">10일치 일별 시세 (네이버 증권에서 복사·붙여넣기)</div>
+    <textarea id="priceData" placeholder="날짜&#9;종가&#9;전일비&#9;등락률&#9;거래량&#9;거래대금
+2025.04.29&#9;75,400&#9;▲600&#9;+0.80%&#9;12,345,678&#9;930억
+2025.04.28&#9;74,800&#9;▼200&#9;-0.27%&#9;9,876,543&#9;739억
+...
+(최소 5일, 최대 10일치)"></textarea>
+    <div class="hint">네이버 증권 일별시세 표를 그대로 복사해서 붙여넣으시면 돼요 — 날짜 순서 상관없어요</div>
+  </div>
+
+  <button class="btn" id="analyzeBtn" onclick="runAnalysis()">분석 시작</button>
+
+  <div class="loading" id="loading">
+    <div class="progress-bg"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="loading-msg">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <span id="loadingMsg">계산 중...</span>
+    </div>
+  </div>
+
+  <div class="result" id="result">
+
+    <div class="verdict-banner" id="verdictBanner">
+      <div class="verdict-main">
+        <div class="verdict-icon" id="verdictIcon"></div>
+        <div>
+          <div class="verdict-name" id="verdictName"></div>
+          <div class="verdict-stock" id="verdictStock"></div>
+        </div>
+      </div>
+      <div class="verdict-confidence">
+        <div class="conf-num" id="confNum"></div>
+        <div class="conf-label">신뢰도</div>
+      </div>
+    </div>
+
+    <div class="metrics" id="metricsGrid"></div>
+
+    <div class="card">
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('종합',this)">종합 판단</button>
+        <button class="tab" onclick="switchTab('지표',this)">기술 지표</button>
+        <button class="tab" onclick="switchTab('시그널',this)">시그널</button>
+      </div>
+
+      <div class="tab-panel active" id="tab-종합">
+        <div class="sec">종합 스코어</div>
+        <div class="score-big" id="scoreBig"></div>
+        <div class="sec">스코어 내역</div>
+        <div id="scoreRows" style="margin-bottom:1rem;"></div>
+        <div class="sec">판단 근거</div>
+        <div class="analysis" id="reasonText"></div>
+        <div class="disclaimer">⚠️ 본 분석은 기술적 지표를 기반으로 한 참고 정보이며 투자 권유가 아닙니다. 주식 투자는 원금 손실 위험이 있으며 최종 투자 결정은 본인 책임입니다.</div>
+      </div>
+
+      <div class="tab-panel" id="tab-지표">
+        <div class="sec">자동 계산된 기술 지표</div>
+        <div class="ind-grid" id="indGrid"></div>
+        <div class="sec">주가 추이</div>
+        <div class="analysis" id="priceText"></div>
+        <div class="sec">거래량 신호</div>
+        <div class="analysis" id="volText"></div>
+      </div>
+
+      <div class="tab-panel" id="tab-시그널">
+        <div class="sec">매수 시그널</div>
+        <div id="buySig" style="margin-bottom:1.25rem;"></div>
+        <div class="sec">매도 시그널</div>
+        <div id="sellSig" style="margin-bottom:1.25rem;"></div>
+        <div class="sec">중립 시그널</div>
+        <div id="neuSig"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">스윙 트레이딩 분석기 · 기술적 분석 기반 · 투자 권유 아님</div>
+</div>
+
+<script>
+function switchTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+function setProgress(pct, msg) {
+  document.getElementById('progressFill').style.width = pct+'%';
+  document.getElementById('loadingMsg').textContent = msg;
+}
+
+// ── 파싱 ────────────────────────────────────
+function parsePriceData(raw) {
+  const lines = raw.trim().split('\n').filter(l => /\d{4}\.\d{2}\.\d{2}/.test(l));
+  const rows = lines.map(line => {
+    const cols = line.split(/\t|  +/).map(s => s.trim());
+    const closeStr = (cols[1]||'').replace(/[,▲▼+\-%]/g,'');
+    const volStr   = (cols[4]||'').replace(/[,]/g,'');
+    const highStr  = (cols[1]||'').replace(/[,▲▼+\-%]/g,'');
+    const close = parseFloat(closeStr);
+    const vol   = parseFloat(volStr);
+    return { date: cols[0], close, vol };
+  }).filter(r => !isNaN(r.close) && r.close > 0).reverse();
+  return rows;
+}
+
+// ── 지표 계산 ────────────────────────────────
+function calcMA(arr, n) {
+  if (arr.length < n) return null;
+  return arr.slice(-n).reduce((a,b)=>a+b,0)/n;
+}
+
+function calcBollinger(arr, n=10, k=2) {
+  const slice = arr.slice(-Math.min(n,arr.length));
+  if (slice.length < 3) return null;
+  const mean = slice.reduce((a,b)=>a+b,0)/slice.length;
+  const std  = Math.sqrt(slice.reduce((a,b)=>a+(b-mean)**2,0)/slice.length);
+  return { upper: mean+k*std, mid: mean, lower: mean-k*std, std, pct: (arr[arr.length-1]-mean-(-k*std))/(2*k*std) };
+}
+
+function calcRSI(arr, n=9) {
+  if (arr.length < n+1) return null;
+  const slice = arr.slice(-(n+1));
+  let g=0,l=0;
+  for(let i=1;i<slice.length;i++){const d=slice[i]-slice[i-1];if(d>0)g+=d;else l+=Math.abs(d);}
+  const ag=g/n, al=l/n;
+  return al===0 ? 100 : 100-(100/(1+ag/al));
+}
+
+// ── 스코어링 ─────────────────────────────────
+function analyze(rows) {
+  const closes = rows.map(r=>r.close);
+  const vols   = rows.map(r=>r.vol);
+  const n      = closes.length;
+  const last   = closes[n-1];
+  const prev   = closes[n-2];
+  const ma5    = calcMA(closes,5);
+  const ma10   = calcMA(closes,10);
+  const boll   = calcBollinger(closes, Math.min(10,n));
+  const rsi    = calcRSI(closes, Math.min(9,n-1));
+  const avgVol5= vols.slice(-5).reduce((a,b)=>a+b,0)/Math.min(5,n);
+  const lastVol= vols[n-1];
+  const volRatio = avgVol5 > 0 ? lastVol/avgVol5 : 1;
+
+  let score = 0;
+  const signals = [];
+
+  // MA5 (±2)
+  if (ma5) {
+    const diff = (last - ma5) / ma5 * 100;
+    if (diff > 2)       { score+=2; signals.push({t:`MA5 강한 상승 돌파 (+${diff.toFixed(1)}%)`, d:'buy'}); }
+    else if (diff > 0)  { score+=1; signals.push({t:'MA5 위 — 단기 상승 추세', d:'buy'}); }
+    else if (diff < -2) { score-=2; signals.push({t:`MA5 강한 하락 이탈 (${diff.toFixed(1)}%)`, d:'sell'}); }
+    else                { score-=1; signals.push({t:'MA5 아래 — 단기 하락 압력', d:'sell'}); }
+  }
+
+  // MA10 (±1)
+  if (ma10) {
+    if (last > ma10) { score+=1; signals.push({t:'MA10 위 — 중기 상승 추세', d:'buy'}); }
+    else             { score-=1; signals.push({t:'MA10 아래 — 중기 하락 추세', d:'sell'}); }
+  }
+
+  // 골든/데드크로스 (±2)
+  if (ma5 && ma10) {
+    const gd = (ma5 - ma10) / ma10 * 100;
+    if (gd > 0.5)       { score+=2; signals.push({t:`골든크로스 진행 (+${gd.toFixed(2)}%)`, d:'buy'}); }
+    else if (gd < -0.5) { score-=2; signals.push({t:`데드크로스 진행 (${gd.toFixed(2)}%)`, d:'sell'}); }
+    else                 { signals.push({t:'MA5≈MA10 — 크로스 임박', d:'neu'}); }
+  }
+
+  // 볼린저밴드 (±2)
+  if (boll) {
+    const pct = Math.max(0, Math.min(1, boll.pct));
+    if (pct < 0.1)      { score+=2; signals.push({t:`볼린저 하단 터치 — 반등 기대 (${(pct*100).toFixed(0)}%)`, d:'buy'}); }
+    else if (pct < 0.3) { score+=1; signals.push({t:'볼린저 하단 1/3 구간', d:'buy'}); }
+    else if (pct > 0.9) { score-=2; signals.push({t:`볼린저 상단 터치 — 과열 주의 (${(pct*100).toFixed(0)}%)`, d:'sell'}); }
+    else if (pct > 0.7) { score-=1; signals.push({t:'볼린저 상단 2/3 구간', d:'sell'}); }
+    else                 { signals.push({t:`볼린저 중간 구간 (${(pct*100).toFixed(0)}%)`, d:'neu'}); }
+  }
+
+  // RSI (±2)
+  if (rsi !== null) {
+    if (rsi < 25)       { score+=2; signals.push({t:`RSI ${rsi.toFixed(0)} — 극단적 과매도`, d:'buy'}); }
+    else if (rsi < 35)  { score+=2; signals.push({t:`RSI ${rsi.toFixed(0)} — 과매도 반등 구간`, d:'buy'}); }
+    else if (rsi < 45)  { score+=1; signals.push({t:`RSI ${rsi.toFixed(0)} — 저점 접근`, d:'buy'}); }
+    else if (rsi > 75)  { score-=2; signals.push({t:`RSI ${rsi.toFixed(0)} — 극단적 과매수`, d:'sell'}); }
+    else if (rsi > 65)  { score-=2; signals.push({t:`RSI ${rsi.toFixed(0)} — 과매수 조정 위험`, d:'sell'}); }
+    else if (rsi > 55)  { score-=1; signals.push({t:`RSI ${rsi.toFixed(0)} — 고점 접근`, d:'sell'}); }
+    else                 { signals.push({t:`RSI ${rsi.toFixed(0)} — 중립 구간`, d:'neu'}); }
+  }
+
+  // 거래량 (±1)
+  if (volRatio > 1.8 && last > prev) { score+=1; signals.push({t:`거래량 급증(${volRatio.toFixed(1)}x) + 양봉 — 강한 매수세`, d:'buy'}); }
+  else if (volRatio > 1.8 && last < prev) { score-=1; signals.push({t:`거래량 급증(${volRatio.toFixed(1)}x) + 음봉 — 강한 매도세`, d:'sell'}); }
+  else if (volRatio > 1.3 && last > prev) { signals.push({t:`거래량 증가(${volRatio.toFixed(1)}x) + 양봉`, d:'neu'}); }
+  else if (volRatio < 0.5) { signals.push({t:'거래량 급감 — 관망 우세', d:'neu'}); }
+
+  // 당일 등락
+  const dayChange = prev > 0 ? (last - prev)/prev*100 : 0;
+  if (dayChange > 3)       { score+=1; signals.push({t:`당일 강한 상승 (+${dayChange.toFixed(1)}%)`, d:'buy'}); }
+  else if (dayChange < -3) { score-=1; signals.push({t:`당일 강한 하락 (${dayChange.toFixed(1)}%)`, d:'sell'}); }
+
+  return { last, prev, ma5, ma10, boll, rsi, volRatio, score, signals, dayChange, closes, vols };
+}
+
+// ── 가격 추정 ─────────────────────────────────
+function estimatePrices(ind) {
+  const p = ind.last;
+  const atr = ind.closes.slice(-5).reduce((acc, v, i, arr) => {
+    if (i===0) return acc;
+    return acc + Math.abs(v - arr[i-1]);
+  }, 0) / 4;
+
+  const isUp = ind.score >= 0;
+
+  let entry, target, stoploss;
+  if (isUp) {
+    entry    = Math.round(p * 0.999 / 100) * 100;
+    target   = Math.round((p + atr * 2.5) / 100) * 100;
+    stoploss = Math.round((p - atr * 1.2) / 100) * 100;
+  } else {
+    entry    = Math.round(p * 1.001 / 100) * 100;
+    target   = Math.round((p - atr * 2) / 100) * 100;
+    stoploss = Math.round((p + atr * 1) / 100) * 100;
+  }
+
+  const reward = Math.abs(target - entry);
+  const risk   = Math.abs(stoploss - entry);
+  const rr     = risk > 0 ? (reward/risk).toFixed(1) : '-';
+
+  return { entry, target, stoploss, rr, atr };
+}
+
+// ── 텍스트 생성 ───────────────────────────────
+function buildAnalysisText(name, ind, prices, verdict, confidence) {
+  const { last, ma5, ma10, boll, rsi, volRatio, score, dayChange } = ind;
+  const fmt = n => n ? n.toLocaleString()+'원' : '-';
+
+  // 추세 판단
+  const trend = ma5 && ma10 ? (ma5 > ma10 ? '단기 상승 추세' : '단기 하락 추세') : '추세 불명확';
+  const bollPos = boll ? (boll.pct < 0.3 ? '하단 구간 (반등 기대)' : boll.pct > 0.7 ? '상단 구간 (조정 주의)' : '중간 구간') : '-';
+  const rsiStr = rsi ? (rsi < 35 ? `${rsi.toFixed(0)} (과매도 — 반등 신호)` : rsi > 65 ? `${rsi.toFixed(0)} (과매수 — 조정 신호)` : `${rsi.toFixed(0)} (중립)`) : '-';
+
+  const priceText = `현재가 ${fmt(last)}는 ${trend} 상에 있습니다.\nMA5(${fmt(ma5 ? Math.round(ma5) : null)})와 MA10(${fmt(ma10 ? Math.round(ma10) : null)})의 배열로 보아 ${ma5 && ma10 ? (ma5 > ma10 ? '상승 모멘텀이 유지되고 있으며 눌림목 매수를 고려할 수 있습니다.' : '하락 압력이 지속되고 있어 반등 확인 후 진입을 권장합니다.') : '추세 판단을 위한 데이터가 부족합니다.'}\n볼린저밴드 위치: ${bollPos}.`;
+
+  const volText = `5일 평균 대비 거래량 배율: ${volRatio.toFixed(2)}배\n${volRatio > 1.5 ? '거래량이 평균을 크게 상회하며 강한 세력의 개입이 감지됩니다.' : volRatio < 0.7 ? '거래량이 평균을 하회하며 관망세가 우세합니다.' : '거래량은 평균 수준으로 특이 신호 없음.'}\n당일 등락률: ${dayChange > 0 ? '+' : ''}${dayChange.toFixed(2)}%.`;
+
+  const reason = `${name} ${verdict} 판단 근거:\n\n` +
+    `기술지표 종합 스코어 ${score > 0 ? '+' : ''}${score}점으로 ` +
+    `${Math.abs(score) >= 6 ? '강한 ' : Math.abs(score) >= 3 ? '보통 ' : '약한 '}${score >= 0 ? '매수' : '매도'} 신호입니다.\n\n` +
+    `RSI ${rsiStr}, 볼린저밴드 ${bollPos} 구간에 위치.\n` +
+    `스윙 트레이딩(2~5일 보유) 기준 손익비 1:${prices.rr}로 ` +
+    `${parseFloat(prices.rr) >= 2 ? '양호한 리스크/리워드 비율입니다.' : '리스크 관리에 유의하세요.'}\n` +
+    `진입가 ${fmt(prices.entry)} 기준 목표가 ${fmt(prices.target)}, 손절가 ${fmt(prices.stoploss)}.`;
+
+  return { priceText, volText, reason };
+}
+
+// ── 메인 ─────────────────────────────────────
+function runAnalysis() {
+  const name = document.getElementById('stockName').value.trim();
+  const raw  = document.getElementById('priceData').value.trim();
+
+  if (!name) { alert('종목명을 입력해주세요.'); return; }
+  if (!raw || raw.length < 20) { alert('시세 데이터를 붙여넣어 주세요.'); return; }
+
+  const rows = parsePriceData(raw);
+  if (rows.length < 5) {
+    alert(`시세 데이터를 최소 5일치 붙여넣어 주세요.\n현재 인식된 행: ${rows.length}행\n\n네이버 증권 일별시세 탭에서 표를 드래그해서 복사해보세요.`);
+    return;
+  }
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  document.getElementById('loading').style.display = 'flex';
+  document.getElementById('result').style.display = 'none';
+
+  // 진행 시뮬레이션
+  setProgress(10, `${rows.length}일치 데이터 파싱 완료...`);
+  setTimeout(() => {
+    setProgress(35, 'MA5·MA10 계산 중...');
+    setTimeout(() => {
+      setProgress(60, '볼린저밴드·RSI 계산 중...');
+      setTimeout(() => {
+        setProgress(85, '스코어링 및 판정 중...');
+        setTimeout(() => {
+          try {
+            const ind    = analyze(rows);
+            const prices = estimatePrices(ind);
+            const maxScore = 13;
+            const normScore = ind.score / maxScore;
+
+            let verdict, confidence, cls, icon;
+            if (normScore >= 0.35)       { verdict='매수'; cls='buy'; icon='▲'; confidence = Math.min(92, Math.round(55 + normScore*50)); }
+            else if (normScore <= -0.35) { verdict='매도'; cls='sell'; icon='▼'; confidence = Math.min(92, Math.round(55 + Math.abs(normScore)*50)); }
+            else                          { verdict='관망'; cls='hold'; icon='◆'; confidence = Math.round(40 + (1-Math.abs(normScore))*20); }
+
+            const texts = buildAnalysisText(name, ind, prices, verdict, confidence);
+            setProgress(100, '완료!');
+            setTimeout(() => renderResult(name, ind, prices, texts, verdict, confidence, cls, icon), 300);
+          } catch(e) {
+            alert('분석 오류: ' + e.message);
+            console.error(e);
+            btn.disabled = false;
+            document.getElementById('loading').style.display = 'none';
+          }
+        }, 400);
+      }, 400);
+    }, 400);
+  }, 300);
+}
+
+// ── 렌더 ─────────────────────────────────────
+function renderResult(name, ind, prices, texts, verdict, confidence, cls, icon) {
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = false;
+  document.getElementById('loading').style.display = 'none';
+
+  // 판정 배너
+  const banner = document.getElementById('verdictBanner');
+  banner.className = `verdict-banner ${cls}`;
+  document.getElementById('verdictIcon').textContent = icon;
+  document.getElementById('verdictName').textContent = verdict;
+  document.getElementById('verdictStock').textContent = `${name} · ${ind.last.toLocaleString()}원 · ${ind.dayChange>=0?'+':''}${ind.dayChange.toFixed(2)}%`;
+  document.getElementById('confNum').textContent = confidence+'%';
+
+  // 메트릭
+  const fmt = n => n ? n.toLocaleString()+'원' : '-';
+  document.getElementById('metricsGrid').innerHTML = `
+    <div class="metric"><div class="metric-label">진입 가격대</div><div class="metric-value">${fmt(prices.entry)}</div><div class="metric-sub">현재가 기준</div></div>
+    <div class="metric"><div class="metric-label">목표가</div><div class="metric-value buy">${fmt(prices.target)}</div><div class="metric-sub">2~5일 기준</div></div>
+    <div class="metric"><div class="metric-label">손절가</div><div class="metric-value sell">${fmt(prices.stoploss)}</div><div class="metric-sub">손익비 1:${prices.rr}</div></div>`;
+
+  // 스코어
+  const s = ind.score;
+  const maxS = 11;
+  const pct = Math.round((s/maxS+1)/2*100);
+  const clr = s>=4 ? '#22c55e' : s<=-4 ? '#ef4444' : '#f59e0b';
+  document.getElementById('scoreBig').innerHTML = `
+    <div class="score-num ${s>0?'pos':s<0?'neg':'neu'}">${s>0?'+':''}${s}</div>
+    <div class="score-desc">종합 기술지표 점수 (최대 ±${maxS})<br><strong>손익비</strong> 1:${prices.rr} &nbsp;·&nbsp; <strong>ATR</strong> ${Math.round(prices.atr).toLocaleString()}원<br><span style="font-size:11px;color:#4a5568;margin-top:4px;display:block;">+5~+11 매수 &nbsp;·&nbsp; -4~+4 관망 &nbsp;·&nbsp; -5~-11 매도 &nbsp;·&nbsp; ±8 이상 강한 신호</span></div>`;
+
+  // 스코어 바
+  const scoreItems = [
+    { label:'MA 배열', val: ind.ma5&&ind.ma10 ? (ind.ma5>ind.ma10?3:-3) : 0, max:3 },
+    { label:'볼린저밴드', val: ind.boll ? (ind.boll.pct<0.3?2:ind.boll.pct>0.7?-2:0) : 0, max:2 },
+    { label:'RSI', val: ind.rsi<35?2:ind.rsi>65?-2:0, max:2 },
+    { label:'거래량', val: ind.volRatio>1.8&&ind.last>ind.prev?1:ind.volRatio>1.8&&ind.last<ind.prev?-1:0, max:1 },
+  ];
+  document.getElementById('scoreRows').innerHTML = scoreItems.map(item => {
+    const fillPct = Math.round((item.val/item.max+1)/2*100);
+    const c = item.val>0?'#22c55e':item.val<0?'#ef4444':'#f59e0b';
+    return `<div class="score-row">
+      <div class="score-lbl">${item.label}</div>
+      <div class="score-bg-bar"><div class="score-fill-bar" style="width:${fillPct}%;background:${c};"></div></div>
+      <div class="score-val">${item.val>0?'+':''}${item.val}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('reasonText').textContent = texts.reason;
+
+  // 지표 카드
+  const fmtN = (n,d=0) => n!==null&&n!==undefined ? Math.round(n).toLocaleString() : '-';
+  document.getElementById('indGrid').innerHTML = [
+    { name:'현재가', val:`${ind.last.toLocaleString()}원`, sig:'', cls:'neu' },
+    { name:'MA5', val:ind.ma5?`${Math.round(ind.ma5).toLocaleString()}원`:'-', sig:ind.ma5?(ind.last>ind.ma5?'▲ 현재가 위':'▼ 현재가 아래'):'-', cls:ind.ma5?(ind.last>ind.ma5?'buy':'sell'):'neu' },
+    { name:'MA10', val:ind.ma10?`${Math.round(ind.ma10).toLocaleString()}원`:'-', sig:ind.ma10?(ind.last>ind.ma10?'▲ 현재가 위':'▼ 현재가 아래'):'-', cls:ind.ma10?(ind.last>ind.ma10?'buy':'sell'):'neu' },
+    { name:'RSI (9일)', val:ind.rsi?ind.rsi.toFixed(1):'-', sig:ind.rsi?(ind.rsi<35?'과매도 — 반등 기대':ind.rsi>65?'과매수 — 조정 주의':'중립 구간'):'-', cls:ind.rsi?(ind.rsi<35?'buy':ind.rsi>65?'sell':'neu'):'neu' },
+    { name:'볼린저 상단', val:ind.boll?`${Math.round(ind.boll.upper).toLocaleString()}원`:'-', sig:ind.boll?`저항선`:'-', cls:'sell' },
+    { name:'볼린저 하단', val:ind.boll?`${Math.round(ind.boll.lower).toLocaleString()}원`:'-', sig:ind.boll?`지지선`:'-', cls:'buy' },
+    { name:'거래량 배율', val:`${ind.volRatio.toFixed(2)}x`, sig:ind.volRatio>1.5?'급증':ind.volRatio<0.7?'급감':'보통', cls:ind.volRatio>1.5?'buy':ind.volRatio<0.7?'sell':'neu' },
+    { name:'일봉 등락', val:`${ind.dayChange>=0?'+':''}${ind.dayChange.toFixed(2)}%`, sig:ind.dayChange>0?'양봉':'음봉', cls:ind.dayChange>0?'buy':'sell' },
+  ].map(c=>`<div class="ind-card">
+    <div class="ind-name">${c.name}</div>
+    <div class="ind-val">${c.val}</div>
+    ${c.sig?`<div class="ind-sig sig-${c.cls}">${c.sig}</div>`:''}
+  </div>`).join('');
+
+  document.getElementById('priceText').textContent = texts.priceText;
+  document.getElementById('volText').textContent = texts.volText;
+
+  // 시그널 탭
+  const buy  = ind.signals.filter(s=>s.d==='buy');
+  const sell = ind.signals.filter(s=>s.d==='sell');
+  const neu  = ind.signals.filter(s=>s.d==='neu');
+  document.getElementById('buySig').innerHTML  = buy.length  ? buy.map(s=>`<span class="tag tag-buy">${s.t}</span>`).join('') : '<span style="font-size:13px;color:var(--text3)">매수 시그널 없음</span>';
+  document.getElementById('sellSig').innerHTML = sell.length ? sell.map(s=>`<span class="tag tag-sell">${s.t}</span>`).join('') : '<span style="font-size:13px;color:var(--text3)">매도 시그널 없음</span>';
+  document.getElementById('neuSig').innerHTML  = neu.length  ? neu.map(s=>`<span class="tag tag-neu">${s.t}</span>`).join('') : '<span style="font-size:13px;color:var(--text3)">중립 시그널 없음</span>';
+
+  document.getElementById('result').style.display = 'block';
+  document.getElementById('result').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+</script>
+</body>
+</html>
